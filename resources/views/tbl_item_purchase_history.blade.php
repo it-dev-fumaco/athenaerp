@@ -79,6 +79,7 @@
                         <th>PO No.</th>
                         <th>PO Date</th>
                         <th>Supplier</th>
+                        <th>Supplier Group</th>
                         <th class="prh-num">PO Quantity</th>
                         <th class="prh-num">Total Received</th>
                         <th class="prh-center">Received Qty (%)</th>
@@ -113,6 +114,7 @@
                             </td>
                             <td class="prh-muted">{{ $formatDate($order->transaction_date) ?? '—' }}</td>
                             <td class="prh-supplier">{{ $order->supplier_label }}</td>
+                            <td class="prh-group">{{ $order->supplier_group !== '' ? $order->supplier_group : '—' }}</td>
                             <td class="prh-num">{{ $formatQty($order->po_qty) }}@if ($orderUom) {{ $orderUom }}@endif</td>
                             <td class="prh-num">{{ $formatQty($order->received_qty) }}@if ($orderUom) {{ $orderUom }}@endif</td>
                             <td class="prh-center"><span class="prh-pct {{ $percentClass }}">{{ $formatPercent($percent) }}%</span></td>
@@ -126,7 +128,7 @@
                             </td>
                         </tr>
                         <tr class="prh-detail">
-                            <td colspan="9">
+                            <td colspan="10">
                                 @if (count($order->receipts))
                                     <table class="prh-child">
                                         <thead>
@@ -165,7 +167,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="prh-empty">No purchase orders found.</td>
+                            <td colspan="10" class="prh-empty">No purchase orders found.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -257,7 +259,7 @@
 
     .prh-table {
         width: 100%;
-        min-width: 980px;
+        min-width: 1100px;
         border-collapse: collapse;
         font-size: 13px;
         color: #1f2937;
@@ -339,6 +341,11 @@
         letter-spacing: 0.01em;
         max-width: 240px;
         line-height: 1.35;
+    }
+
+    .prh-group {
+        color: #475569;
+        white-space: nowrap;
     }
 
     .prh-pct,

@@ -2468,10 +2468,11 @@ class MainController extends Controller
                 'po.transaction_date',
                 'po.supplier',
                 'po.supplier_name',
+                'po.supplier_group',
                 DB::raw('SUM(poi.qty) as po_qty'),
                 DB::raw('MAX(poi.stock_uom) as stock_uom')
             )
-            ->groupBy('po.name', 'po.transaction_date', 'po.supplier', 'po.supplier_name')
+            ->groupBy('po.name', 'po.transaction_date', 'po.supplier', 'po.supplier_name', 'po.supplier_group')
             ->orderBy('po.transaction_date', 'desc')
             ->orderBy('po.name', 'desc')
             ->paginate(10);
@@ -2511,6 +2512,7 @@ class MainController extends Controller
 
             $poQty = (float) $order->po_qty;
             $order->supplier_label = trim((string) ($order->supplier_name ?: $order->supplier));
+            $order->supplier_group = trim((string) $order->supplier_group);
             $order->po_qty = $poQty;
             $order->stock_uom = trim((string) $order->stock_uom);
             $order->received_qty = $receivedQty;
