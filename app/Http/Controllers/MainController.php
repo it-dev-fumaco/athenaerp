@@ -64,6 +64,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Response;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use ZipArchive;
 
@@ -2457,44 +2458,258 @@ class MainController extends Controller
 
     public function purchaseRateHistory($itemCode)
     {
-        $itemValuationRates = [];
         $list = PurchaseOrder::query()
             ->from('tabPurchase Order as po')
             ->join('tabPurchase Order Item as poi', 'po.name', 'poi.parent')
             ->where('po.docstatus', 1)
             ->where('poi.item_code', $itemCode)
-            ->select('po.supplier', 'po.name', 'po.transaction_date', 'poi.base_rate', 'po.supplier_group', 'poi.qty', 'poi.stock_uom')
-            ->orderBy('po.creation', 'desc')
+            ->select(
+                'po.name',
+                'po.transaction_date',
+                'po.supplier',
+                'po.supplier_name',
+                DB::raw('SUM(poi.qty) as po_qty'),
+                DB::raw('MAX(poi.stock_uom) as stock_uom')
+            )
+            ->groupBy('po.name', 'po.transaction_date', 'po.supplier', 'po.supplier_name')
+            ->orderBy('po.transaction_date', 'desc')
+            ->orderBy('po.name', 'desc')
             ->paginate(10);
 
-        $imported = collect($list->items())->where('supplier_group', 'Imported')->toArray();
-        $poNames = array_column($imported, 'name');
-        if (count($poNames) > 0) {
-            $purchaseReceipts = DB::table('tabPurchase Receipt as pr')
-                ->join('tabPurchase Receipt Item as pri', 'pr.name', 'pri.parent')
-                ->where('pr.docstatus', 1)
-                ->whereIn('pri.purchase_order', $poNames)
-                ->where('pri.item_code', $itemCode)
-                ->pluck('pri.purchase_order', 'pr.name')
-                ->toArray();
+        $poNames = $list->getCollection()->pluck('name')->all();
+        $receiptsByOrder = $this->purchaseReceiptsByOrder($itemCode, $poNames);
+        $owners = [];
+        foreach ($receiptsByOrder as $receipts) {
+            foreach ($receipts as $receipt) {
+                $owners[] = $receipt['owner'];
+            }
+        }
+        $ownerNames = $this->purchaseReceiptOwnerNames($owners);
 
-            $purchaseReceiptArr = array_keys($purchaseReceipts);
+        $list->getCollection()->transform(function ($order) use ($receiptsByOrder, $ownerNames) {
+            $receivedQty = 0.0;
+            $rateAmount = 0.0;
+            $valuationAmount = 0.0;
+            $receiptRows = [];
 
-            $lastLandedCostVouchers = LandedCostVoucher::query()
-                ->from('tabLanded Cost Voucher as a')
-                ->join('tabLanded Cost Item as b', 'a.name', 'b.parent')
-                ->where('a.docstatus', 1)
-                ->where('b.item_code', $itemCode)
-                ->whereIn('b.receipt_document', $purchaseReceiptArr)
-                ->pluck('b.valuation_rate', 'b.receipt_document');
+            foreach ($receiptsByOrder[$order->name] ?? [] as $receipt) {
+                $qty = (float) $receipt['qty'];
+                $receivedQty += $qty;
+                $rateAmount += (float) $receipt['rate_amount'];
+                $valuationAmount += (float) $receipt['valuation_amount'];
+                $receiptRows[] = [
+                    'name' => $receipt['name'],
+                    'qty' => $qty,
+                    'stock_uom' => $receipt['stock_uom'] ?: $order->stock_uom,
+                    'posting_date' => $receipt['posting_date'],
+                    'received_by' => $this->formatPurchaseReceiptOwner($receipt['owner'], $ownerNames),
+                    'purchase_rate' => $qty > 0 ? $receipt['rate_amount'] / $qty : null,
+                    'valuation_rate' => $qty > 0 ? $receipt['valuation_amount'] / $qty : null,
+                    'url' => $this->erpWebDocumentUrl('purchase-receipt', $receipt['name']),
+                ];
+            }
 
-            foreach ($lastLandedCostVouchers as $pr => $vr) {
-                $po = $purchaseReceipts[$pr];
-                $itemValuationRates[$po] = $vr;
+            $poQty = (float) $order->po_qty;
+            $order->supplier_label = trim((string) ($order->supplier_name ?: $order->supplier));
+            $order->po_qty = $poQty;
+            $order->stock_uom = trim((string) $order->stock_uom);
+            $order->received_qty = $receivedQty;
+            $order->received_percent = $poQty > 0 ? ($receivedQty / $poQty) * 100 : 0;
+            $order->avg_purchase_rate = $receivedQty > 0 ? $rateAmount / $receivedQty : null;
+            $order->avg_valuation_rate = $receivedQty > 0 ? $valuationAmount / $receivedQty : null;
+            $order->status = $this->purchaseReceiptFulfillmentStatus($receivedQty, $poQty);
+            $order->url = $this->erpWebDocumentUrl('purchase-order', $order->name);
+            $order->receipts = $receiptRows;
+
+            return $order;
+        });
+
+        $summary = $this->purchaseRateHistorySummary($itemCode);
+
+        return view('tbl_item_purchase_history', compact('list', 'summary'));
+    }
+
+    /**
+     * @param  array<int, string>  $poNames
+     * @return array<string, array<string, array{name: string, posting_date: mixed, owner: mixed, qty: float, rate_amount: float, valuation_amount: float, stock_uom: mixed}>>
+     */
+    private function purchaseReceiptsByOrder(string $itemCode, array $poNames): array
+    {
+        if ($poNames === []) {
+            return [];
+        }
+
+        $lines = $this->submittedPurchaseReceiptLines($itemCode)
+            ->whereIn('pri.purchase_order', $poNames)
+            ->select(
+                'pr.name',
+                'pr.posting_date',
+                'pr.owner',
+                'pri.purchase_order',
+                'pri.qty',
+                'pri.stock_uom',
+                'pri.base_rate',
+                'pri.valuation_rate'
+            )
+            ->orderBy('pr.posting_date', 'desc')
+            ->orderBy('pr.name', 'desc')
+            ->get();
+
+        $grouped = [];
+        foreach ($lines as $line) {
+            $po = (string) $line->purchase_order;
+            $name = (string) $line->name;
+            if (! isset($grouped[$po][$name])) {
+                $grouped[$po][$name] = [
+                    'name' => $name,
+                    'posting_date' => $line->posting_date,
+                    'owner' => $line->owner,
+                    'qty' => 0.0,
+                    'rate_amount' => 0.0,
+                    'valuation_amount' => 0.0,
+                    'stock_uom' => $line->stock_uom,
+                ];
+            }
+
+            $qty = (float) $line->qty;
+            $rate = (float) $line->base_rate;
+            $valuation = (float) $line->valuation_rate;
+            if ($valuation <= 0) {
+                $valuation = $rate;
+            }
+
+            $grouped[$po][$name]['qty'] += $qty;
+            $grouped[$po][$name]['rate_amount'] += $qty * $rate;
+            $grouped[$po][$name]['valuation_amount'] += $qty * $valuation;
+            if (! $grouped[$po][$name]['stock_uom'] && $line->stock_uom) {
+                $grouped[$po][$name]['stock_uom'] = $line->stock_uom;
             }
         }
 
-        return view('tbl_item_purchase_history', compact('list', 'itemValuationRates'));
+        return $grouped;
+    }
+
+    /**
+     * @return array{total_po_qty: float, total_received: float, received_percent: float, avg_purchase_rate: float|null, last_received_date: mixed, uom: string}
+     */
+    private function purchaseRateHistorySummary(string $itemCode): array
+    {
+        $orders = DB::table('tabPurchase Order as po')
+            ->join('tabPurchase Order Item as poi', 'po.name', 'poi.parent')
+            ->where('po.docstatus', 1)
+            ->where('poi.item_code', $itemCode)
+            ->selectRaw('COALESCE(SUM(poi.qty), 0) as total_po_qty, MAX(poi.stock_uom) as stock_uom')
+            ->first();
+
+        $receipts = $this->submittedPurchaseReceiptLines($itemCode)
+            ->join('tabPurchase Order as po', function ($join) {
+                $join->on('po.name', '=', 'pri.purchase_order')->where('po.docstatus', 1);
+            })
+            ->selectRaw('COALESCE(SUM(pri.qty), 0) as total_received, COALESCE(SUM(pri.qty * IFNULL(pri.base_rate, 0)), 0) as rate_amount, MAX(pr.posting_date) as last_received_date')
+            ->first();
+
+        $totalPoQty = (float) ($orders->total_po_qty ?? 0);
+        $totalReceived = (float) ($receipts->total_received ?? 0);
+        $rateAmount = (float) ($receipts->rate_amount ?? 0);
+
+        return [
+            'total_po_qty' => $totalPoQty,
+            'total_received' => $totalReceived,
+            'received_percent' => $totalPoQty > 0 ? ($totalReceived / $totalPoQty) * 100 : 0,
+            'avg_purchase_rate' => $totalReceived > 0 ? $rateAmount / $totalReceived : null,
+            'last_received_date' => $receipts->last_received_date ?? null,
+            'uom' => trim((string) ($orders->stock_uom ?? '')),
+        ];
+    }
+
+    private function submittedPurchaseReceiptLines(string $itemCode)
+    {
+        $query = DB::table('tabPurchase Receipt as pr')
+            ->join('tabPurchase Receipt Item as pri', 'pr.name', 'pri.parent')
+            ->where('pr.docstatus', 1)
+            ->where('pri.item_code', $itemCode);
+
+        if (Schema::hasColumn('tabPurchase Receipt', 'is_return')) {
+            $query->where(function ($inner) {
+                $inner->where('pr.is_return', 0)->orWhereNull('pr.is_return');
+            });
+        }
+
+        return $query;
+    }
+
+    /**
+     * @param  array<int, mixed>  $owners
+     * @return array<string, string>
+     */
+    private function purchaseReceiptOwnerNames(array $owners): array
+    {
+        $owners = collect($owners)
+            ->map(fn ($owner) => trim((string) $owner))
+            ->filter()
+            ->unique()
+            ->values();
+
+        if ($owners->isEmpty()) {
+            return [];
+        }
+
+        $users = User::query()
+            ->where(function ($query) use ($owners) {
+                $query->whereIn('wh_user', $owners)
+                    ->orWhereIn('frappe_userid', $owners)
+                    ->orWhereIn('microsoft_email', $owners);
+            })
+            ->get(['wh_user', 'frappe_userid', 'microsoft_email', 'full_name']);
+
+        $names = [];
+        foreach ($users as $user) {
+            $name = trim((string) $user->full_name);
+            if ($name === '') {
+                continue;
+            }
+            foreach (['wh_user', 'frappe_userid', 'microsoft_email'] as $field) {
+                $key = strtolower(trim((string) $user->{$field}));
+                if ($key !== '') {
+                    $names[$key] = $name;
+                }
+            }
+        }
+
+        return $names;
+    }
+
+    /**
+     * @param  array<string, string>  $names
+     */
+    private function formatPurchaseReceiptOwner(?string $owner, array $names): string
+    {
+        $owner = trim((string) $owner);
+        if ($owner === '') {
+            return '';
+        }
+
+        $known = $names[strtolower($owner)] ?? '';
+        if ($known !== '') {
+            return $known;
+        }
+
+        $local = explode('@', $owner)[0];
+
+        return ucwords(str_replace(['.', '_', '-'], ' ', $local));
+    }
+
+    private function purchaseReceiptFulfillmentStatus(float $receivedQty, float $poQty): string
+    {
+        if ($poQty > 0 && $receivedQty + 0.0001 >= $poQty) {
+            return 'fully_received';
+        }
+
+        if ($receivedQty > 0) {
+            return 'partially_received';
+        }
+
+        return 'not_received';
     }
 
     public function updateItemCost($itemCode, Request $request)
