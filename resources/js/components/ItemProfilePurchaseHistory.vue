@@ -41,6 +41,17 @@ async function load(urlOrPage = null) {
 }
 
 function onContainerClick(event) {
+  const toggle = event.target.closest('.prh-toggle');
+  if (toggle) {
+    event.preventDefault();
+    const orderRow = toggle.closest('tr.prh-order');
+    const checkbox = orderRow ? orderRow.querySelector('.prh-check') : null;
+    if (!checkbox) return;
+    checkbox.checked = !checkbox.checked;
+    toggle.setAttribute('aria-expanded', checkbox.checked ? 'true' : 'false');
+    return;
+  }
+
   const link = event.target.closest('a[href*="purchase_rate_history"]');
   if (!link || !link.href) return;
   event.preventDefault();
