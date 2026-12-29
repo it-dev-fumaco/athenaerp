@@ -31,9 +31,9 @@
     };
     $uom = $summary['uom'] ?? '';
     $statuses = [
-        'fully_received' => ['label' => 'Fully Received', 'class' => 'prh-status-full', 'icon' => 'fa-check-circle'],
-        'partially_received' => ['label' => 'Partially Received', 'class' => 'prh-status-partial', 'icon' => 'fa-exclamation-circle'],
-        'not_received' => ['label' => 'Not Received', 'class' => 'prh-status-none', 'icon' => 'fa-times-circle'],
+        'fully_received' => ['label' => 'Fully Received', 'class' => 'prh-status-full', 'icon' => 'fa-check'],
+        'partially_received' => ['label' => 'Partially Received', 'class' => 'prh-status-partial', 'icon' => 'fa-exclamation'],
+        'not_received' => ['label' => 'Not Received', 'class' => 'prh-status-none', 'icon' => ''],
     ];
 @endphp
 
@@ -74,88 +74,112 @@
     <div class="prh-panel">
         <div class="prh-table-wrap">
             <table class="prh-table">
+                <colgroup>
+                    <col class="prh-col-chevron">
+                    <col class="prh-col-po">
+                    <col class="prh-col-date">
+                    <col class="prh-col-supplier">
+                    <col class="prh-col-group">
+                    <col class="prh-col-qty">
+                    <col class="prh-col-received">
+                    <col class="prh-col-pct">
+                    <col class="prh-col-rate">
+                    <col class="prh-col-rate">
+                    <col class="prh-col-status">
+                </colgroup>
                 <thead>
                     <tr>
+                        <th></th>
                         <th>PO No.</th>
                         <th>PO Date</th>
                         <th>Supplier</th>
                         <th>Supplier Group</th>
-                        <th class="prh-num">PO Quantity</th>
-                        <th class="prh-num">Total Received</th>
-                        <th class="prh-center">Received Qty (%)</th>
-                        <th class="prh-num">Purchase Rate (Avg)</th>
-                        <th class="prh-num">Valuation Rate</th>
+                        <th>PO Quantity</th>
+                        <th>Total Received</th>
+                        <th>Received Qty (%)</th>
+                        <th class="prh-rate-head">Purchase Rate<br>(Avg)</th>
+                        <th>Valuation Rate</th>
                         <th>Status</th>
                     </tr>
                 </thead>
-                <tbody>
-                    @forelse ($list as $order)
-                        @php
-                            $open = $loop->first;
-                            $rowId = 'prh-row-'.$loop->iteration;
-                            $status = $statuses[$order->status] ?? $statuses['not_received'];
-                            $percent = (float) $order->received_percent;
-                            $percentClass = $percent + 0.05 >= 100 ? 'prh-pct-full' : ($percent > 0 ? 'prh-pct-partial' : 'prh-pct-none');
-                            $orderUom = $order->stock_uom ?: $uom;
-                        @endphp
+                @forelse ($list as $order)
+                    @php
+                        $rowId = 'prh-row-'.$loop->iteration;
+                        $status = $statuses[$order->status] ?? $statuses['not_received'];
+                        $percent = (float) $order->received_percent;
+                        $percentClass = $percent + 0.05 >= 100 ? 'prh-pct-full' : ($percent > 0 ? 'prh-pct-partial' : 'prh-pct-none');
+                        $orderUom = $order->stock_uom ?: $uom;
+                    @endphp
+                    <tbody class="prh-order-block">
                         <tr class="prh-order">
-                            <td>
-                                <div class="prh-po">
-                                    <input type="checkbox" class="prh-check" id="{{ $rowId }}" @checked($open)>
-                                    <label class="prh-toggle" for="{{ $rowId }}" aria-expanded="{{ $open ? 'true' : 'false' }}" aria-label="Show purchase receipts for {{ $order->name }}">
-                                        <i class="fas fa-chevron-down" aria-hidden="true"></i>
-                                    </label>
-                                    @if ($order->url)
-                                        <a class="prh-link" href="{{ $order->url }}" target="_blank" rel="noopener">{{ $order->name }}</a>
-                                    @else
-                                        <span class="prh-doc">{{ $order->name }}</span>
-                                    @endif
-                                </div>
+                            <td class="prh-chevron-cell">
+                                <input type="checkbox" class="prh-check" id="{{ $rowId }}" checked>
+                                <label class="prh-toggle" for="{{ $rowId }}" aria-expanded="true" aria-label="Show purchase receipts for {{ $order->name }}">
+                                    <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                                </label>
                             </td>
-                            <td class="prh-muted">{{ $formatDate($order->transaction_date) ?? '—' }}</td>
+                            <td>
+                                @if ($order->url)
+                                    <a class="prh-link" href="{{ $order->url }}" target="_blank" rel="noopener">{{ $order->name }}</a>
+                                @else
+                                    <span class="prh-doc">{{ $order->name }}</span>
+                                @endif
+                            </td>
+                            <td class="prh-date">{{ $formatDate($order->transaction_date) ?? '—' }}</td>
                             <td class="prh-supplier">{{ $order->supplier_label }}</td>
                             <td class="prh-group">{{ $order->supplier_group !== '' ? $order->supplier_group : '—' }}</td>
-                            <td class="prh-num">{{ $formatQty($order->po_qty) }}@if ($orderUom) {{ $orderUom }}@endif</td>
-                            <td class="prh-num">{{ $formatQty($order->received_qty) }}@if ($orderUom) {{ $orderUom }}@endif</td>
-                            <td class="prh-center"><span class="prh-pct {{ $percentClass }}">{{ $formatPercent($percent) }}%</span></td>
-                            <td class="prh-num">{{ $formatRate($order->avg_purchase_rate) ?? '—' }}</td>
-                            <td class="prh-num">{{ $formatRate($order->avg_valuation_rate) ?? '—' }}</td>
+                            <td class="prh-qty">{{ $formatQty($order->po_qty) }}@if ($orderUom) {{ $orderUom }}@endif</td>
+                            <td class="prh-qty">{{ $formatQty($order->received_qty) }}@if ($orderUom) {{ $orderUom }}@endif</td>
+                            <td><span class="prh-pct {{ $percentClass }}">{{ $formatPercent($percent) }}%</span></td>
+                            <td class="prh-rate">{{ $formatRate($order->avg_purchase_rate) ?? '—' }}</td>
+                            <td class="prh-rate">{{ $formatRate($order->avg_valuation_rate) ?? '—' }}</td>
                             <td>
                                 <span class="prh-status {{ $status['class'] }}">
-                                    <i class="fas {{ $status['icon'] }}" aria-hidden="true"></i>
+                                    @if ($status['icon'] !== '')
+                                        <span class="prh-status-icon" aria-hidden="true"><i class="fas {{ $status['icon'] }}"></i></span>
+                                    @endif
                                     {{ $status['label'] }}
                                 </span>
                             </td>
                         </tr>
                         <tr class="prh-detail">
-                            <td colspan="10">
+                            <td class="prh-chevron-gap"></td>
+                            <td colspan="10" class="prh-detail-cell">
                                 @if (count($order->receipts))
                                     <table class="prh-child">
+                                        <colgroup>
+                                            <col style="width: 18%">
+                                            <col style="width: 16.4%">
+                                            <col style="width: 16.4%">
+                                            <col style="width: 16.4%">
+                                            <col style="width: 16.4%">
+                                            <col style="width: 16.4%">
+                                        </colgroup>
                                         <thead>
                                             <tr>
                                                 <th>PR No.</th>
-                                                <th class="prh-num">Qty Received</th>
+                                                <th>Qty Received</th>
                                                 <th>Date Received</th>
                                                 <th>Received By</th>
-                                                <th class="prh-num">Purchase Rate</th>
-                                                <th class="prh-num">Valuation Rate</th>
+                                                <th>Purchase Rate</th>
+                                                <th>Valuation Rate</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             @foreach ($order->receipts as $receipt)
                                                 <tr>
-                                                    <td>
+                                                    <td class="prh-pr-no">
                                                         @if ($receipt['url'])
                                                             <a class="prh-link" href="{{ $receipt['url'] }}" target="_blank" rel="noopener">{{ $receipt['name'] }}</a>
                                                         @else
                                                             {{ $receipt['name'] }}
                                                         @endif
                                                     </td>
-                                                    <td class="prh-num">{{ $formatQty($receipt['qty']) }}@if ($receipt['stock_uom']) {{ $receipt['stock_uom'] }}@endif</td>
+                                                    <td>{{ $formatQty($receipt['qty']) }}@if ($receipt['stock_uom']) {{ $receipt['stock_uom'] }}@endif</td>
                                                     <td>{{ $formatDate($receipt['posting_date']) ?? '—' }}</td>
                                                     <td>{{ $receipt['received_by'] !== '' ? $receipt['received_by'] : '—' }}</td>
-                                                    <td class="prh-num">{{ $formatRate($receipt['purchase_rate']) ?? '—' }}</td>
-                                                    <td class="prh-num">{{ $formatRate($receipt['valuation_rate']) ?? '—' }}</td>
+                                                    <td>{{ $formatRate($receipt['purchase_rate']) ?? '—' }}</td>
+                                                    <td>{{ $formatRate($receipt['valuation_rate']) ?? '—' }}</td>
                                                 </tr>
                                             @endforeach
                                         </tbody>
@@ -165,12 +189,14 @@
                                 @endif
                             </td>
                         </tr>
-                    @empty
+                    </tbody>
+                @empty
+                    <tbody>
                         <tr>
-                            <td colspan="10" class="prh-empty">No purchase orders found.</td>
+                            <td colspan="11" class="prh-empty">No purchase orders found.</td>
                         </tr>
-                    @endforelse
-                </tbody>
+                    </tbody>
+                @endforelse
             </table>
         </div>
     </div>
@@ -191,7 +217,7 @@
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 12px;
-        margin-bottom: 14px;
+        margin-bottom: 12px;
     }
 
     .prh-card {
@@ -202,7 +228,7 @@
         background: #fff;
         border: 1px solid #e7edf4;
         border-radius: 12px;
-        padding: 14px 16px;
+        padding: 12px 16px;
         box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
     }
 
@@ -210,8 +236,8 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 40px;
-        height: 40px;
+        width: 36px;
+        height: 36px;
         border-radius: 999px;
         flex-shrink: 0;
         font-size: 16px;
@@ -249,9 +275,9 @@
 
     .prh-panel {
         background: #fff;
-        border: 1px solid #e7edf4;
-        border-radius: 12px;
-        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+        border: 1px solid #E5E7EB;
+        border-radius: 8px;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
         overflow: hidden;
     }
 
@@ -259,40 +285,53 @@
 
     .prh-table {
         width: 100%;
-        min-width: 1100px;
+        min-width: 1400px;
         border-collapse: collapse;
-        font-size: 13px;
+        table-layout: fixed;
+        font-size: 11px;
         color: #1f2937;
     }
 
+    .prh-col-chevron { width: 36px; }
+    .prh-col-date { width: 110px; }
+    .prh-col-group { width: 110px; }
+    .prh-col-qty { width: 110px; }
+    .prh-col-received { width: 120px; }
+    .prh-col-pct { width: 110px; }
+    .prh-col-rate { width: 120px; }
+    .prh-col-status { width: 150px; }
+
     .prh-table thead th {
-        background: #f8fafc;
-        color: #64748b;
-        font-size: 12px;
-        font-weight: 700;
-        padding: 12px 10px;
-        border-bottom: 1px solid #e8edf3;
-        white-space: nowrap;
-        text-align: left;
+        background: #F1F5F9;
+        color: #1e293b;
+        font-size: 11px;
+        font-weight: 600;
+        box-sizing: border-box;
+        height: 36px;
+        padding: 6px 8px;
+        border: 1px solid #E5E7EB;
+        text-align: center;
+        vertical-align: middle;
+        line-height: 1.25;
     }
+
+    .prh-rate-head { white-space: normal; line-height: 1.1; }
 
     .prh-table tbody td {
-        padding: 12px 10px;
-        border-bottom: 1px solid #f1f5f9;
+        padding: 12px 8px;
+        border: 1px solid #E5E7EB;
         vertical-align: middle;
+        text-align: center;
     }
 
-    .prh-table .prh-num,
-    .prh-child .prh-num { text-align: right; white-space: nowrap; }
-
-    .prh-table .prh-center,
-    .prh-child .prh-center { text-align: center; }
-
-    .prh-po {
-        display: flex;
-        align-items: center;
-        gap: 6px;
+    .prh-table .prh-order td {
+        box-sizing: border-box;
+        background: #EEF4FB;
+        height: 40px;
+        padding: 6px 8px;
     }
+
+    .prh-chevron-cell { padding: 8px 4px; }
 
     .prh-check {
         position: absolute;
@@ -315,7 +354,7 @@
         padding: 0;
         border: 0;
         background: transparent;
-        color: #64748b;
+        color: #2563EB;
         cursor: pointer;
     }
 
@@ -324,27 +363,42 @@
     .prh-order:has(.prh-check:checked) .prh-toggle .fa-chevron-down { transform: rotate(180deg); }
 
     .prh-link {
-        color: #2563eb;
-        font-weight: 600;
+        color: #2563EB;
+        font-weight: 500;
         white-space: nowrap;
     }
 
+    .prh-table .prh-order .prh-link,
+    .prh-table .prh-order .prh-doc,
+    .prh-table .prh-order td.prh-date { font-weight: 600; }
+
     .prh-link:hover { text-decoration: underline; }
 
-    .prh-doc { font-weight: 600; color: #1e293b; white-space: nowrap; }
+    .prh-doc { font-weight: 500; color: #2563EB; white-space: nowrap; }
 
-    .prh-muted { color: #64748b; white-space: nowrap; }
-
-    .prh-supplier {
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.01em;
-        max-width: 240px;
-        line-height: 1.35;
+    .prh-table .prh-group {
+        white-space: nowrap;
+        text-align: center;
     }
 
-    .prh-group {
-        color: #475569;
+    .prh-table .prh-supplier {
+        font-weight: 600;
+        text-transform: uppercase;
+        text-align: left;
+        white-space: normal;
+        line-height: 1.2;
+        color: #111827;
+    }
+
+    .prh-table .prh-qty {
+        font-weight: 600;
+        text-align: center;
+        white-space: nowrap;
+    }
+
+    .prh-table .prh-rate {
+        font-weight: 700;
+        text-align: center;
         white-space: nowrap;
     }
 
@@ -354,50 +408,103 @@
         align-items: center;
         gap: 6px;
         border-radius: 999px;
-        padding: 3px 10px;
-        font-size: 12px;
-        font-weight: 700;
+        padding: 2px 8px;
+        font-size: 10px;
+        font-weight: 600;
         white-space: nowrap;
     }
 
-    .prh-pct-full { background: #d1fae5; color: #059669; }
-    .prh-pct-partial { background: #dbeafe; color: #2563eb; }
+    .prh-pct-full { background: #DCFCE7; color: #15803D; }
+    .prh-pct-partial { background: #DBEAFE; color: #1D4ED8; }
     .prh-pct-none { background: #f1f5f9; color: #64748b; }
 
-    .prh-status-full { background: #ecfdf3; color: #16a34a; }
-    .prh-status-partial { background: #fff7ed; color: #d97706; }
+    .prh-status-full { background: #DCFCE7; color: #15803D; }
+    .prh-status-partial { background: #FEF3C7; color: #B45309; }
     .prh-status-none { background: #f1f5f9; color: #64748b; }
 
-    .prh-detail { display: none; }
+    .prh-status-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        border-radius: 999px;
+        color: #fff;
+        font-size: 8px;
+        flex-shrink: 0;
+    }
 
-    .prh-order:has(.prh-check:checked) + .prh-detail { display: table-row; }
+    .prh-status-full .prh-status-icon { background: #15803D; }
+    .prh-status-partial .prh-status-icon { background: #B45309; }
 
-    .prh-detail td {
-        background: #f3f8ff;
-        padding: 8px 12px 12px 36px;
+    .prh-order-block .prh-detail { display: none; }
+
+    .prh-order-block:has(.prh-check:checked) .prh-detail { display: table-row; }
+
+    .prh-table td.prh-chevron-gap {
+        background: #FFFFFF;
+        border: 0;
+        padding: 0;
+    }
+
+    .prh-table td.prh-detail-cell {
+        padding: 0;
+        border: 0;
+        border-left: 1px solid #E5E7EB;
+        background: #fff;
     }
 
     .prh-child {
         width: 100%;
+        margin: 0;
         border-collapse: collapse;
+        table-layout: fixed;
+    }
+
+    .prh-table .prh-child th,
+    .prh-table .prh-child td {
+        box-sizing: border-box;
+        height: 30px;
+        padding: 4px 12px;
+        border: 1px solid #EDF0F4;
+        vertical-align: middle;
+        text-align: center;
+        background: #fff;
+        color: #1F2937;
         font-size: 13px;
+        font-weight: 400;
+        white-space: nowrap;
     }
 
-    .prh-child th {
-        color: #64748b;
-        font-size: 12px;
-        font-weight: 700;
-        padding: 6px 10px 8px 0;
-        text-align: left;
-        background: transparent;
-        border: 0;
+    .prh-table .prh-child td {
+        height: 24px;
+        padding: 1px 12px;
+        line-height: 16px;
     }
 
-    .prh-child td {
-        background: transparent;
-        border: 0;
-        padding: 6px 10px 6px 0;
-        color: #334155;
+    .prh-table .prh-child th {
+        background: #F8FAFC;
+        color: #374151;
+        font-weight: 600;
+    }
+
+    .prh-table .prh-child th:first-child,
+    .prh-table .prh-child td.prh-pr-no { text-align: left; }
+
+    .prh-table .prh-child th:first-child,
+    .prh-table .prh-child td:first-child { border-left: 0; }
+
+    .prh-table .prh-child thead th { border-top: 0; }
+
+    .prh-table .prh-child th:last-child,
+    .prh-table .prh-child td:last-child { border-right: 0; }
+
+    .prh-table .prh-child tbody tr:last-child td { border-bottom: 0; }
+
+    .prh-table .prh-child .prh-link {
+        color: #1F2937;
+        font-weight: 400;
+        font-size: 13px;
     }
 
     .prh-empty,

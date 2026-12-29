@@ -44,6 +44,9 @@
                   <span v-if="row.part_nos" class="text-justify item-name d-block"><b>Part No(s)</b> {{ row.part_nos }} <i class="fa fa-info-circle text-muted ml-1" style="font-size: 10pt;"></i></span>
                   <p v-if="apiData.show_price && row.default_price > 0" class="mt-3 mb-2">
                     <span class="d-block font-weight-bold" style="font-size: 15pt;">P {{ formatPrice(row.default_price) }}</span>
+                    <span v-if="row.price_updated_at" class="d-block">
+                      <span class="search-price-updated"><i class="far fa-clock" aria-hidden="true"></i> Last Updated at: {{ row.price_updated_at }}</span>
+                    </span>
                     <span class="d-block" style="font-size: 9pt;">Standard Selling Price</span>
                   </p>
                 </div>

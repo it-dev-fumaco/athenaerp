@@ -28,6 +28,7 @@ class ItemSearchService
             'tabItem.item_group',
             'tabItem.stock_uom',
             'tabItem.custom_item_cost',
+            'tabItem.modified',
             'tabItem.item_classification',
             'tabItem.item_group_level_1 as lvl1',
             'tabItem.item_group_level_2 as lvl2',
