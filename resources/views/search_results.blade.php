@@ -6,6 +6,24 @@
 @section('inventory_main')
 <style>
 	.search-result-thumb-wrap { overflow: hidden; }
+	.search-price-updated {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		margin: 4px 0 2px;
+		padding: 3px 10px;
+		border-radius: 999px;
+		background: #E8F1FC;
+		color: #2563EB;
+		font-size: 11px;
+		font-weight: 500;
+		line-height: 1.3;
+		white-space: nowrap;
+	}
+	.search-price-updated i {
+		font-size: 12px;
+		color: #2563EB;
+	}
 	.lifecycle-status-tag-blade {
 		max-width: calc(100% - 8px);
 		display: inline-block;
@@ -352,12 +370,18 @@
 																	@if (in_array($userDepartment, $allowedDepartment) && !in_array(Auth::user()->user_group, ['Manager', 'Director']) && $row['default_price'] > 0)
 																	<p class="mt-3 mb-2">
 																		<span class="d-block font-weight-bold" style="font-size: 15pt;">{{ '₱ ' . number_format($row['default_price'], 2, '.', ',') }}</span>
+																		@if (!empty($row['price_updated_at']))
+																			<span class="d-block"><span class="search-price-updated"><i class="far fa-clock" aria-hidden="true"></i> Last Updated at: {{ $row['price_updated_at'] }}</span></span>
+																		@endif
 																		<span class="d-block" style="font-size: 9pt;">Standard Selling Price</span>
 																	</p>
 																	@endif
 																	@if(in_array(Auth::user()->user_group, ['Manager', 'Director']) && $row['default_price'] > 0)
 																	<p class="mt-3 mb-2">
 																		<span class="d-block font-weight-bold" style="font-size: 15pt;">{{ '₱ ' . number_format($row['default_price'], 2, '.', ',') }}</span>
+																		@if (!empty($row['price_updated_at']))
+																			<span class="d-block"><span class="search-price-updated"><i class="far fa-clock" aria-hidden="true"></i> Last Updated at: {{ $row['price_updated_at'] }}</span></span>
+																		@endif
 																		<span class="d-block" style="font-size: 9pt;">Standard Selling Price</span>
 																	</p>
 																	@endif
@@ -530,12 +554,18 @@
 																@if (in_array($userDepartment, $allowedDepartment) && !in_array(Auth::user()->user_group, ['Manager', 'Director']) && $row['default_price'] > 0) 
 																<p class="mt-3 mb-2">
 																	<span class="d-block font-weight-bold" style="font-size: 15pt;">{{ '₱ ' . number_format($row['default_price'], 2, '.', ',') }}</span>
+																	@if (!empty($row['price_updated_at']))
+																		<span class="d-block"><span class="search-price-updated"><i class="far fa-clock" aria-hidden="true"></i> Last Updated at: {{ $row['price_updated_at'] }}</span></span>
+																	@endif
 																	<span class="d-block" style="font-size: 9pt;">Standard Selling Price</span>
 																</p>
 																@endif
 																@if(in_array(Auth::user()->user_group, ['Manager', 'Director']) && $row['default_price'] > 0)
 																<p class="mt-3 mb-2">
 																	<span class="d-block font-weight-bold" style="font-size: 15pt;">{{ '₱ ' . number_format($row['default_price'], 2, '.', ',') }}</span>
+																	@if (!empty($row['price_updated_at']))
+																		<span class="d-block"><span class="search-price-updated"><i class="far fa-clock" aria-hidden="true"></i> Last Updated at: {{ $row['price_updated_at'] }}</span></span>
+																	@endif
 																	<span class="d-block" style="font-size: 9pt;">Standard Selling Price</span>
 																</p>
 																@endif

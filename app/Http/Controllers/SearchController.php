@@ -207,14 +207,16 @@ class SearchController extends Controller
         $lastLandedCostVoucher = [];
         $priceSettings = [];
         $websitePrices = [];
+        $websitePriceModified = [];
         $athenaDisplayPrices = [];
+        $athenaDisplayModified = [];
         if (in_array($userDepartment, $allowedDepartment) || in_array(Auth::user()->user_group, ['Manager', 'Director'])) {
             $lastPurchaseOrder = PurchaseOrder::query()
                 ->from('tabPurchase Order as po')
                 ->join('tabPurchase Order Item as poi', 'po.name', 'poi.parent')
                 ->where('po.docstatus', 1)
                 ->whereIn('poi.item_code', $itemCodes)
-                ->select('poi.base_rate', 'poi.item_code', 'po.supplier_group')
+                ->select('poi.base_rate', 'poi.item_code', 'po.supplier_group', 'po.creation')
                 ->orderBy('po.creation', 'desc')
                 ->get();
 
@@ -230,22 +232,27 @@ class SearchController extends Controller
             $lastPurchaseOrderRates = collect($lastPurchaseOrder)->groupBy('item_code');
             $lastLandedCostVoucherRates = collect($lastLandedCostVoucher)->groupBy('item_code');
 
-            $websitePrices = ItemPrice::where('price_list', 'Website Price List')
+            $websitePriceRows = ItemPrice::where('price_list', 'Website Price List')
                 ->where('selling', 1)
                 ->whereIn('item_code', $itemCodes)
                 ->orderBy('modified', 'desc')
-                ->pluck('price_list_rate', 'item_code')
-                ->toArray();
+                ->get(['item_code', 'price_list_rate', 'modified']);
 
-            $athenaDisplayPrices = ItemPrice::query()
+            foreach ($websitePriceRows as $priceRow) {
+                $websitePrices[$priceRow->item_code] = $priceRow->price_list_rate;
+                $websitePriceModified[$priceRow->item_code] = $priceRow->modified;
+            }
+
+            $athenaDisplayRows = ItemPrice::query()
                 ->where('price_list', ItemPrice::ATHENA_DISPLAY_PRICE_LIST)
                 ->where('selling', 1)
                 ->whereIn('item_code', $itemCodes)
                 ->orderBy('modified', 'desc')
-                ->get(['item_code', 'price_list_rate'])
-                ->unique('item_code')
-                ->pluck('price_list_rate', 'item_code')
-                ->all();
+                ->get(['item_code', 'price_list_rate', 'modified'])
+                ->unique('item_code');
+
+            $athenaDisplayPrices = $athenaDisplayRows->pluck('price_list_rate', 'item_code')->all();
+            $athenaDisplayModified = $athenaDisplayRows->pluck('modified', 'item_code')->all();
 
             $priceSettings = Singles::where('doctype', 'Price Settings')
                 ->whereIn('field', ['minimum_price_computation', 'standard_price_computation', 'is_tax_included_in_rate'])
@@ -327,6 +334,7 @@ class SearchController extends Controller
             $lastLandedCostVoucherRates = collect($lastLandedCostVoucher)->groupBy('item_code');
 
             $itemRate = 0;
+            $priceUpdatedAt = null;
             $lastPurchaseOrderArr = data_get($lastPurchaseOrderRates, "{$itemCode}.0", []);
             if ($lastPurchaseOrderArr) {
                 if (data_get($lastPurchaseOrderArr, 'supplier_group') == 'Imported') {
@@ -334,14 +342,17 @@ class SearchController extends Controller
 
                     if ($lastLandedCostVoucherItem) {
                         $itemRate = data_get($lastLandedCostVoucherItem, 'valuation_rate', 0);
+                        $priceUpdatedAt = data_get($lastLandedCostVoucherItem, 'creation');
                     }
                 } else {
                     $itemRate = data_get($lastPurchaseOrderArr, 'base_rate', 0);
+                    $priceUpdatedAt = data_get($lastPurchaseOrderArr, 'creation');
                 }
             }
 
             if ($itemRate <= 0) {
                 $itemRate = data_get($row, 'custom_item_cost');
+                $priceUpdatedAt = data_get($row, 'modified');
             }
 
             $minimumSellingPrice = $itemRate * $minimumPriceComputation;
@@ -353,10 +364,19 @@ class SearchController extends Controller
             $websitePrice = Arr::get($websitePrices, $itemCode, 0);
 
             $defaultPrice = ($websitePrice > 0) ? $websitePrice : $defaultPrice;
+            if ($websitePrice > 0) {
+                $priceUpdatedAt = Arr::get($websitePriceModified, $itemCode);
+            }
 
             $athenaDisplayPrice = Arr::get($athenaDisplayPrices, $itemCode, 0);
             if ($athenaDisplayPrice > 0) {
                 $defaultPrice = $athenaDisplayPrice;
+                $priceUpdatedAt = Arr::get($athenaDisplayModified, $itemCode);
+            }
+
+            $priceUpdatedLabel = null;
+            if ($priceUpdatedAt) {
+                $priceUpdatedLabel = \Carbon\Carbon::parse($priceUpdatedAt)->format('M j, Y h:i A');
             }
 
             $packageDimension = null;
@@ -386,6 +406,7 @@ class SearchController extends Controller
                 'item_inventory' => $siteWarehouses,
                 'consignment_warehouses' => $consignmentWarehouses,
                 'default_price' => $defaultPrice,
+                'price_updated_at' => $priceUpdatedLabel,
                 'package_dimension' => $packageDimension,
                 'lifecycleStatus' => $lifecycleStatus,
             ];
